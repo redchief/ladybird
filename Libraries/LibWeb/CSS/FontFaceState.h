@@ -87,6 +87,10 @@ public:
     // range the matching key carries.
     [[nodiscard]] bool weight_descriptor_is_auto() const { return m_weight_descriptor_is_auto; }
 
+    // Whether the font-width descriptor is auto, which takes the widths of the font file in place of the width the
+    // matching key carries.
+    [[nodiscard]] bool width_descriptor_is_auto() const { return m_width_descriptor_is_auto; }
+
     bool should_be_registered_with_font_computer() const;
 
     // What the face renders with right now, published for a cascade on any thread: its typeface while its font-display
@@ -152,6 +156,7 @@ private:
     double m_size_adjust { 1 };
     int m_cached_slope { 0 };
     int m_cached_width { 100 };
+    bool m_width_descriptor_is_auto { true };
     GC::Ptr<FontLoader> m_font_loader;
     GC::Ref<HTML::EnvironmentSettingsObject> m_environment;
 

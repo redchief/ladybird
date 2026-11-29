@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html class="reftest-wait">
+<link rel="match" href="../expected/font-face-width-descriptor-clamps-variable-font-width-ref.html">
+<style>
+@font-face {
+    font-family: "Variable";
+    src: url(wpt-import/css/css-fonts/support/fonts/RobotoExtremo-VF.subset.ttf);
+    font-width: 75%;
+}
+body { font: 60px "Variable"; }
+</style>
+<div style="font-width: 125%">text</div>
+<div style="font-width: 125%; font-variation-settings: 'wdth' 125">text</div>
+<script>
+document.fonts.ready.then(() => document.documentElement.classList.remove("reftest-wait"));
+</script>

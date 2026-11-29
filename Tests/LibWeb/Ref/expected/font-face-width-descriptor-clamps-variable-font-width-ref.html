@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html class="reftest-wait">
+<style>
+@font-face {
+    font-family: "Variable";
+    src: url(../input/wpt-import/css/css-fonts/support/fonts/RobotoExtremo-VF.subset.ttf);
+    font-width: 75%;
+}
+body { font: 60px "Variable"; }
+</style>
+<div style="font-width: 75%">text</div>
+<div style="font-width: 75%; font-variation-settings: 'wdth' 125">text</div>
+<script>
+document.fonts.ready.then(() => document.documentElement.classList.remove("reftest-wait"));
+</script>

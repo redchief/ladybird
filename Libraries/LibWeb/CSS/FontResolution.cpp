@@ -131,40 +131,38 @@ static RefPtr<Gfx::FontCascadeListBuilder> font_for_face(FontFaceSnapshot::Face 
     return font_list;
 }
 
-// Whether the "wght" axis of a request carries the value font-weight applies, rather than one font-variation-settings
-// set explicitly.
-enum class WeightAxisFollowsFontWeight : u8 {
-    No,
-    Yes,
+// Whether the "wght" and "wdth" axes of a request carry the values font-weight and font-width apply, rather than ones
+// font-variation-settings set explicitly.
+struct AxesFollowingFontProperties {
+    bool weight { true };
+    bool width { true };
 };
 
 // https://drafts.csswg.org/css-fonts-4/#apply-font-matching-variations
 // If the selected font is defined in an @font-face rule, then the values applied at this step should be clamped to the
 // value of the font-weight, font-width, and font-style descriptors in that @font-face rule.
-// NB: This returns nothing when clamping leaves the variations as they are.
-// FIXME: Clamp the values that font-width and font-style apply as well.
-static Optional<Gfx::FontVariationSettings> variations_clamped_to_weight_descriptor(Gfx::FontVariationSettings const& variations, WeightAxisFollowsFontWeight weight_axis_follows_font_weight, FontWeightRange weight_range)
+// NB: This returns nothing when clamping leaves the variations as they are. A descriptor that is auto takes the values
+//     of its font file, which the font clamps to on its own, rather than the ones the matching key carries.
+// FIXME: Clamp the value that font-style applies as well.
+static Optional<Gfx::FontVariationSettings> variations_clamped_to_descriptors(FontFaceSnapshot::Face const& face, FontFaceKey const& key, Gfx::FontVariationSettings const& variations, AxesFollowingFontProperties axes_following_font_properties)
 {
-    if (weight_axis_follows_font_weight == WeightAxisFollowsFontWeight::No)
-        return {};
-    auto weight = variations.axes.get(Gfx::FourCC("wght"));
-    if (!weight.has_value())
-        return {};
-    auto clamped_weight = clamp(*weight, static_cast<float>(weight_range.min), static_cast<float>(weight_range.max));
-    if (clamped_weight == *weight)
-        return {};
-    auto clamped_variations = variations;
-    clamped_variations.set_weight(clamped_weight);
+    Optional<Gfx::FontVariationSettings> clamped_variations;
+    auto clamp_axis = [&](Gfx::FourCC tag, float min_value, float max_value) {
+        auto value = variations.axes.get(tag);
+        if (!value.has_value())
+            return;
+        auto clamped_value = clamp(*value, min_value, max_value);
+        if (clamped_value == *value)
+            return;
+        if (!clamped_variations.has_value())
+            clamped_variations = variations;
+        clamped_variations->axes.set(tag, clamped_value);
+    };
+    if (axes_following_font_properties.weight && !face.weight_descriptor_is_auto)
+        clamp_axis(Gfx::FourCC("wght"), key.weight.min, key.weight.max);
+    if (axes_following_font_properties.width && !face.width_descriptor_is_auto)
+        clamp_axis(Gfx::FourCC("wdth"), key.width, key.width);
     return clamped_variations;
-}
-
-// NB: A face whose font-weight descriptor is auto takes the weights of its font file, which the font clamps to on its
-//     own, rather than the range its matching key carries.
-static Gfx::FontVariationSettings const& variations_for_face(FontFaceSnapshot::Face const& face, Gfx::FontVariationSettings const& variations, Optional<Gfx::FontVariationSettings> const& clamped_variations)
-{
-    if (face.weight_descriptor_is_auto || !clamped_variations.has_value())
-        return variations;
-    return *clamped_variations;
 }
 
 struct MatchingFontCandidate {
@@ -172,7 +170,7 @@ struct MatchingFontCandidate {
     unsigned width { Gfx::FontWidth::Normal };
     Gfx::Typeface const* system_typeface { nullptr };
 
-    [[nodiscard]] RefPtr<Gfx::FontCascadeListBuilder> font_with_point_size(FontFaceSnapshot const& snapshot, FontFaceSize size, Gfx::FontVariationSettings const& variations, WeightAxisFollowsFontWeight weight_axis_follows_font_weight, Gfx::ShapeFeatures const& shape_features, Gfx::FontSynthesisRequest const& synthesis_request) const
+    [[nodiscard]] RefPtr<Gfx::FontCascadeListBuilder> font_with_point_size(FontFaceSnapshot const& snapshot, FontFaceSize size, Gfx::FontVariationSettings const& variations, AxesFollowingFontProperties axes_following_font_properties, Gfx::ShapeFeatures const& shape_features, Gfx::FontSynthesisRequest const& synthesis_request) const
     {
         if (system_typeface) {
             auto font_list = Gfx::FontCascadeListBuilder::create();
@@ -184,10 +182,10 @@ struct MatchingFontCandidate {
         if (!faces)
             return {};
 
-        auto clamped_variations = variations_clamped_to_weight_descriptor(variations, weight_axis_follows_font_weight, key.weight);
         auto font_list = Gfx::FontCascadeListBuilder::create();
         for (auto const& face : *faces) {
-            if (auto face_fonts = font_for_face(face, key, size, variations_for_face(face, variations, clamped_variations), shape_features, synthesis_request)) {
+            auto clamped_variations = variations_clamped_to_descriptors(face, key, variations, axes_following_font_properties);
+            if (auto face_fonts = font_for_face(face, key, size, clamped_variations.has_value() ? *clamped_variations : variations, shape_features, synthesis_request)) {
                 font_list->extend(move(*face_fonts));
                 continue;
             }
@@ -210,7 +208,7 @@ enum class FontFamilySource : u8 {
     SystemOnly,
 };
 
-static RefPtr<Gfx::FontCascadeListBuilder> font_matching_algorithm(FontFaceSnapshot const& snapshot, Utf16FlyString const& family_name, int weight, Percentage const& font_width, int slope, FontFaceSize size, Gfx::FontVariationSettings const& variations, WeightAxisFollowsFontWeight weight_axis_follows_font_weight, Gfx::ShapeFeatures const& shape_features, Gfx::FontSynthesisRequest const& synthesis_request, FontFamilySource source)
+static RefPtr<Gfx::FontCascadeListBuilder> font_matching_algorithm(FontFaceSnapshot const& snapshot, Utf16FlyString const& family_name, int weight, Percentage const& font_width, int slope, FontFaceSize size, Gfx::FontVariationSettings const& variations, AxesFollowingFontProperties axes_following_font_properties, Gfx::ShapeFeatures const& shape_features, Gfx::FontSynthesisRequest const& synthesis_request, FontFamilySource source)
 {
     // If a font family match occurs, the user agent assembles the set of font faces in that family and then
     // narrows the set to a single face using other font properties in the order given below.
@@ -249,7 +247,7 @@ static RefPtr<Gfx::FontCascadeListBuilder> font_matching_algorithm(FontFaceSnaps
     order.resize(matching_family_fonts.size());
     auto order_length = Parser::ValueParserFFI::rust_font_matching_order(weighed_candidates.span(), weight, font_width_bucket_from_percentage(font_width.value()), slope, order.span());
     for (auto index : order.span().trim(order_length)) {
-        if (auto found_font = matching_family_fonts[index].font_with_point_size(snapshot, size, variations, weight_axis_follows_font_weight, shape_features, synthesis_request))
+        if (auto found_font = matching_family_fonts[index].font_with_point_size(snapshot, size, variations, axes_following_font_properties, shape_features, synthesis_request))
             return found_font;
     }
     return {};
@@ -345,7 +343,7 @@ NonnullRefPtr<Gfx::FontCascadeList const> resolve_font_cascade(FontFaceSnapshot 
 
     // The size the lookups below select fonts at, which font-size-adjust can change for each family.
     Gfx::FontVariationSettings variation;
-    auto weight_axis_follows_font_weight = WeightAxisFollowsFontWeight::Yes;
+    AxesFollowingFontProperties axes_following_font_properties;
     // https://drafts.csswg.org/css-fonts-5/#size-adjust-desc
     // The font-size-adjust property cancels the descriptor's scale by normalizing the font's metrics to font-size.
     FontFaceSize face_size { .points = 0, .apply_size_adjust = !key.font_size_adjust.has_value() && !key.is_font_size_adjust_probe, .automatic_optical_size = false };
@@ -364,15 +362,17 @@ NonnullRefPtr<Gfx::FontCascadeList const> resolve_font_cascade(FontFaceSnapshot 
 
         struct FontVariationSettingsTarget {
             Gfx::FontVariationSettings& variation;
-            WeightAxisFollowsFontWeight& weight_axis_follows_font_weight;
+            AxesFollowingFontProperties& axes_following_font_properties;
             bool& automatic_optical_size;
-        } target { variation, weight_axis_follows_font_weight, face_size.automatic_optical_size };
-        weight_axis_follows_font_weight = WeightAxisFollowsFontWeight::Yes;
+        } target { variation, axes_following_font_properties, face_size.automatic_optical_size };
+        axes_following_font_properties = {};
         Parser::ValueParserFFI::rust_font_variation_axes(feature_value_data(key, FontResolutionFeatureInput::FontVariationSettings), &target, [](void* target, u32 tag, double value) {
-            auto& [variation, weight_axis_follows_font_weight, automatic_optical_size] = *static_cast<FontVariationSettingsTarget*>(target);
+            auto& [variation, axes_following_font_properties, automatic_optical_size] = *static_cast<FontVariationSettingsTarget*>(target);
             auto four_cc = Gfx::FourCC::from_u32(tag);
             if (four_cc == Gfx::FourCC("wght"))
-                weight_axis_follows_font_weight = WeightAxisFollowsFontWeight::No;
+                axes_following_font_properties.weight = false;
+            if (four_cc == Gfx::FourCC("wdth"))
+                axes_following_font_properties.width = false;
             if (four_cc == Gfx::FourCC("opsz"))
                 automatic_optical_size = false;
             variation.axes.set(four_cc, value);
@@ -448,10 +448,10 @@ NonnullRefPtr<Gfx::FontCascadeList const> resolve_font_cascade(FontFaceSnapshot 
             .width = static_cast<int>(font_width.value()),
         };
         if (auto const* faces = source == FontFamilySource::AuthorAndSystem ? snapshot.faces(lookup_key) : nullptr) {
-            auto clamped_variations = variations_clamped_to_weight_descriptor(variation, weight_axis_follows_font_weight, lookup_key.weight);
             auto result = Gfx::FontCascadeListBuilder::create();
             for (auto const& face : *faces) {
-                if (auto face_fonts = font_for_face(face, lookup_key, face_size, variations_for_face(face, variation, clamped_variations), shape_features, synthesis_request))
+                auto clamped_variations = variations_clamped_to_descriptors(face, lookup_key, variation, axes_following_font_properties);
+                if (auto face_fonts = font_for_face(face, lookup_key, face_size, clamped_variations.has_value() ? *clamped_variations : variation, shape_features, synthesis_request))
                     result->extend(move(*face_fonts));
             }
             if (!result->is_empty())
@@ -467,7 +467,7 @@ NonnullRefPtr<Gfx::FontCascadeList const> resolve_font_cascade(FontFaceSnapshot 
         }
 #endif
 
-        if (auto found_font = font_matching_algorithm(snapshot, family, weight, font_width, slope, face_size, variation, weight_axis_follows_font_weight, shape_features, synthesis_request, source); found_font && !found_font->is_empty())
+        if (auto found_font = font_matching_algorithm(snapshot, family, weight, font_width, slope, face_size, variation, axes_following_font_properties, shape_features, synthesis_request, source); found_font && !found_font->is_empty())
             return found_font;
 
         return {};
