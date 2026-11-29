@@ -218,6 +218,12 @@ void TextTrack::set_mode(TextTrackMode mode)
     if (m_media_element)
         m_media_element->text_track_mode_changed();
 
+    // https://html.spec.whatwg.org/multipage/media.html#start-the-track-processing-model
+    // When a track element's text track has its text track mode changed, the user agent must start the track
+    // processing model for that track element.
+    if (m_track_element)
+        m_track_element->start_the_track_processing_model();
+
     // FIXME: Update activeSourceBuffers for tracks from a SourceBuffer:
     //        https://w3c.github.io/media-source/#active-source-buffer-changes
 }

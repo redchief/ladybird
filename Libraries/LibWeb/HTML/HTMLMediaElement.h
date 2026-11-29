@@ -176,6 +176,11 @@ public:
     void add_newly_introduced_cues(ReadonlySpan<GC::Ref<TextTrackCue>>);
     void text_track_cue_or_text_track_removed();
     void text_track_mode_changed();
+    void text_track_for_track_element_added();
+
+    // https://html.spec.whatwg.org/multipage/media.html#blocked-on-parser
+    void set_created_by_parser() { m_blocked_on_parser = true; }
+    void did_pop_off_parser_stack_of_open_elements();
 
     void set_audio_track_enabled(Badge<AudioTrack>, GC::Ptr<HTML::AudioTrack> audio_track, bool);
 
@@ -193,6 +198,9 @@ public:
     GC::Ref<TextTrack> add_text_track(Bindings::TextTrackKind kind, Utf16View label, Utf16View language);
 
     void update_ready_state();
+
+    void honor_user_preferences_for_automatic_text_track_selection();
+    void perform_automatic_text_track_selection(ReadonlySpan<Bindings::TextTrackKind>);
 
     void set_duration(Badge<MediaSourceExtensions::MediaSource>, double duration, double playback_position_before_the_change) { set_duration(duration, playback_position_before_the_change); }
     void media_source_metadata_available(Badge<MediaSourceExtensions::SourceBuffer>) { on_metadata_parsed(SourceType::Local); }
@@ -495,6 +503,9 @@ private:
 
     // https://html.spec.whatwg.org/multipage/media.html#pending-text-track-change-notification-flag
     bool m_pending_text_track_change_notification_flag { false };
+
+    // https://html.spec.whatwg.org/multipage/media.html#blocked-on-parser
+    bool m_blocked_on_parser { false };
 
     // https://html.spec.whatwg.org/multipage/media.html#can-autoplay-flag
     bool m_can_autoplay { true };

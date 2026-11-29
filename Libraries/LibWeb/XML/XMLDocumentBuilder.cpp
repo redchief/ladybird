@@ -11,6 +11,7 @@
 #include <LibWeb/DOM/DocumentType.h>
 #include <LibWeb/DOM/ProcessingInstruction.h>
 #include <LibWeb/HTML/HTMLLinkElement.h>
+#include <LibWeb/HTML/HTMLMediaElement.h>
 #include <LibWeb/HTML/HTMLScriptElement.h>
 #include <LibWeb/HTML/HTMLTemplateElement.h>
 #include <LibWeb/HTML/Parser/Entities.h>
@@ -147,6 +148,12 @@ void XMLDocumentBuilder::element_start(Utf16FlyString const& name, Vector<XML::L
         link_element->set_was_enabled_when_created_by_parser(Badge<XMLDocumentBuilder> {}, !has_disabled_attribute);
     }
 
+    // https://html.spec.whatwg.org/multipage/media.html#blocked-on-parser
+    // When a media element is created by an HTML parser or XML parser, the user agent must set the element's
+    // blocked-on-parser flag to true.
+    if (auto* media_element = as_if<HTML::HTMLMediaElement>(*node))
+        media_element->set_created_by_parser();
+
     HTML::HTMLOrSVGScriptElement::ParserChildrenChangeScope script_children_change { *current_node() };
     if (current_node()->is_html_template_element()) {
         // When an XML parser would append a node to a template element, it must instead append it to the template element's template contents (a DocumentFragment node).
@@ -229,6 +236,10 @@ void XMLDocumentBuilder::element_end(Utf16FlyString const& name)
             m_document->set_pending_parsing_blocking_script(nullptr);
         }
     }
+
+    // https://html.spec.whatwg.org/multipage/media.html#blocked-on-parser
+    if (auto* media_element = as_if<HTML::HTMLMediaElement>(*current_node()))
+        media_element->did_pop_off_parser_stack_of_open_elements();
 
     (void)m_open_elements.take_last();
 }

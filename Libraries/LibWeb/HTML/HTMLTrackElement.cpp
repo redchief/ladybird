@@ -103,11 +103,6 @@ void HTMLTrackElement::inserted()
     if (auto* media_element = as_if<HTMLMediaElement>(parent()); media_element && !media_element->text_tracks()->contains(*m_track))
         parent_changed(nullptr);
 
-    // AD-HOC: This is a hack to allow tracks to start loading, without needing to implement the entire
-    //         "honor user preferences for automatic text track selection" AO detailed here:
-    //         https://html.spec.whatwg.org/multipage/media.html#honor-user-preferences-for-automatic-text-track-selection
-    m_track->set_mode(TextTrackMode::Hidden);
-
     start_the_track_processing_model();
 }
 
@@ -156,6 +151,7 @@ void HTMLTrackElement::parent_changed(GC::Ptr<Node> old_parent)
         media_element->queue_a_media_element_task(GC::create_function(GC::Heap::the(), GC::captures(GC::Ref { *m_track }), [](auto& track, HTMLMediaElement& media_element) {
             media_element.text_tracks()->dispatch_event(create_track_event(HTML::relevant_realm(media_element), HTML::EventNames::addtrack, track));
         }));
+        media_element->text_track_for_track_element_added();
     }
 }
 

@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<video id="parsed">
+    <track kind="subtitles" label="subtitles">
+    <track kind="captions" label="default captions" default>
+    <track kind="subtitles" label="default subtitles" default>
+    <track kind="descriptions" label="default descriptions" default>
+    <track kind="chapters" label="default chapters" default>
+    <track kind="metadata" label="default metadata" default>
+    <track kind="metadata" label="metadata">
+</video>
+<script>
+    asyncTest(async done => {
+        const printModes = video => {
+            for (const track of video.textTracks)
+                println(`${track.label}: ${track.mode}`);
+        };
+
+        println("Parsed:");
+        printModes(document.getElementById("parsed"));
+
+        const video = document.createElement("video");
+        const track = document.createElement("track");
+        track.kind = "subtitles";
+        track.label = "scripted default subtitles";
+        track.default = true;
+        const changed = new Promise(resolve => video.textTracks.addEventListener("change", resolve, { once: true }));
+        video.appendChild(track);
+        await changed;
+        println("Scripted:");
+        printModes(video);
+        done();
+    });
+</script>

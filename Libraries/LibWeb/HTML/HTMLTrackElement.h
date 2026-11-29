@@ -24,6 +24,8 @@ public:
 
     GC::Ref<TextTrack> track() { return *m_track; }
 
+    void start_the_track_processing_model();
+
 private:
     explicit HTMLTrackElement(DOM::RustMadePrefix);
 
@@ -33,7 +35,6 @@ private:
     Utf16String track_url() const { return m_track_url; }
     void set_track_url(Utf16View);
 
-    void start_the_track_processing_model();
     void start_the_track_processing_model_parallel_steps();
 
     void track_became_ready();

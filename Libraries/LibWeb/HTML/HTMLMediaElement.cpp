@@ -4383,6 +4383,97 @@ void HTMLMediaElement::text_track_cue_or_text_track_removed()
         time_marches_on(TimeMarchesOnReason::Other);
 }
 
+// https://html.spec.whatwg.org/multipage/media.html#sourcing-out-of-band-text-tracks
+void HTMLMediaElement::text_track_for_track_element_added()
+{
+    // When a text track corresponding to a track element is added to a media element's list of text tracks, the user
+    // agent must queue a media element task given the media element to run the following steps for the media element:
+    queue_a_media_element_task(GC::create_function(GC::Heap::the(), [](HTMLMediaElement& media_element) {
+        // 1. If the element's blocked-on-parser flag is true, then return.
+        if (media_element.m_blocked_on_parser)
+            return;
+
+        // 2. If the element's did-perform-automatic-track-selection flag is true, then return.
+        // INTEROP: Other engines select a track each time one is added, so a default track appended after parsing an
+        //          element without tracks is still selected (WPT track-element/src-empty-string.html). Selection still
+        //          leaves a kind alone once one of its tracks is showing.
+
+        // 3. Honor user preferences for automatic text track selection for this element.
+        media_element.honor_user_preferences_for_automatic_text_track_selection();
+    }));
+}
+
+// https://html.spec.whatwg.org/multipage/media.html#blocked-on-parser
+void HTMLMediaElement::did_pop_off_parser_stack_of_open_elements()
+{
+    // When a media element is popped off the stack of open elements of an HTML parser or XML parser, the user agent
+    // must honor user preferences for automatic text track selection, populate the list of pending text tracks, and
+    // set the element's blocked-on-parser flag to false.
+    honor_user_preferences_for_automatic_text_track_selection();
+    // FIXME: Populate the list of pending text tracks.
+    m_blocked_on_parser = false;
+}
+
+// https://html.spec.whatwg.org/multipage/media.html#honor-user-preferences-for-automatic-text-track-selection
+void HTMLMediaElement::honor_user_preferences_for_automatic_text_track_selection()
+{
+    // 1. Perform automatic text track selection for subtitles and captions.
+    perform_automatic_text_track_selection(Array { Bindings::TextTrackKind::Subtitles, Bindings::TextTrackKind::Captions }.span());
+
+    // 2. Perform automatic text track selection for descriptions.
+    perform_automatic_text_track_selection(Array { Bindings::TextTrackKind::Descriptions }.span());
+
+    // 3. If there are any text tracks in the media element's list of text tracks whose text track kind is chapters or
+    //    metadata that correspond to track elements with a default attribute set whose text track mode is set to
+    //    disabled, then set the text track mode of all such tracks to hidden.
+    for (size_t i = 0; i < m_text_tracks->length(); ++i) {
+        auto track = m_text_tracks->item(i);
+        if (!first_is_one_of(track->kind(), Bindings::TextTrackKind::Chapters, Bindings::TextTrackKind::Metadata))
+            continue;
+        if (auto track_element = track->track_element(); track_element && track_element->has_attribute(AttributeNames::default_) && track->mode() == TextTrackMode::Disabled)
+            track->set_mode(TextTrackMode::Hidden);
+    }
+
+    // 4. Set the element's did-perform-automatic-track-selection flag to true.
+    // NB: Nothing reads this flag; see text_track_for_track_element_added().
+}
+
+// https://html.spec.whatwg.org/multipage/media.html#perform-automatic-text-track-selection
+void HTMLMediaElement::perform_automatic_text_track_selection(ReadonlySpan<Bindings::TextTrackKind> kinds)
+{
+    // 1. Let candidates be a list consisting of the text tracks in the media element's list of text tracks whose text
+    //    track kind is one of the kinds that were passed to the algorithm, if any, in the order given in the list of
+    //    text tracks.
+    GC::RootVector<GC::Ref<TextTrack>> candidates;
+    for (size_t i = 0; i < m_text_tracks->length(); ++i) {
+        auto track = m_text_tracks->item(i);
+        if (kinds.contains_slow(track->kind()))
+            candidates.append(*track);
+    }
+
+    // 2. If candidates is empty, then return.
+    if (candidates.is_empty())
+        return;
+
+    // 3. If any of the text tracks in candidates have a text track mode set to showing, then return.
+    if (any_of(candidates, [](auto const& track) { return track->mode() == TextTrackMode::Showing; }))
+        return;
+
+    // 4. If the user has expressed an interest in having a track from candidates enabled based on its text track kind,
+    //    text track language, and text track label, then set its text track mode to showing.
+    // FIXME: Honor the user's text track preferences once there are any.
+
+    //    Otherwise, if there are any text tracks in candidates that correspond to track elements with a default
+    //    attribute set whose text track mode is set to disabled, then set the text track mode of the first such track
+    //    to showing.
+    for (auto& track : candidates) {
+        if (auto track_element = track->track_element(); track_element && track_element->has_attribute(AttributeNames::default_) && track->mode() == TextTrackMode::Disabled) {
+            track->set_mode(TextTrackMode::Showing);
+            return;
+        }
+    }
+}
+
 // https://html.spec.whatwg.org/multipage/media.html#pending-text-track-change-notification-flag
 void HTMLMediaElement::text_track_mode_changed()
 {

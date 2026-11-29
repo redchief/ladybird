@@ -1,0 +1,10 @@
+Parsed:
+subtitles: disabled
+default captions: showing
+default subtitles: disabled
+default descriptions: showing
+default chapters: hidden
+default metadata: hidden
+metadata: disabled
+Scripted:
+scripted default subtitles: showing

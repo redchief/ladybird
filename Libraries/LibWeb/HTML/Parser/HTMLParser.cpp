@@ -46,6 +46,7 @@
 #include <LibWeb/HTML/HTMLFormElement.h>
 #include <LibWeb/HTML/HTMLHtmlElement.h>
 #include <LibWeb/HTML/HTMLLinkElement.h>
+#include <LibWeb/HTML/HTMLMediaElement.h>
 #include <LibWeb/HTML/HTMLMetaElement.h>
 #include <LibWeb/HTML/HTMLOptionElement.h>
 #include <LibWeb/HTML/HTMLScriptElement.h>
@@ -1294,6 +1295,12 @@ GC::Ref<DOM::Element> HTMLParser::create_element_for(Utf16FlyString const& local
     //         This is used for the render-blocking logic.
     if (auto* style_element = as_if<DOM::StyleElementBase>(*element))
         style_element->set_parser_document({}, document);
+
+    // https://html.spec.whatwg.org/multipage/media.html#blocked-on-parser
+    // When a media element is created by an HTML parser or XML parser, the user agent must set the element's
+    // blocked-on-parser flag to true.
+    if (auto* media_element = as_if<HTMLMediaElement>(*element))
+        media_element->set_created_by_parser();
 
     // 16. If sanitizerAction is "Replace with children", then set element's custom element registry to registry.
     if (sanitizer_action == SanitizerAction::ReplaceWithChildren)
@@ -3003,6 +3010,10 @@ extern "C" void ladybird_html_parser_handle_element_popped(size_t element)
     // up-to-date before cloning.
     if (auto* option_element = as_if<HTML::HTMLOptionElement>(node_from_html_parser_ffi(element)))
         MUST(option_element->maybe_clone_into_selectedcontent());
+
+    // https://html.spec.whatwg.org/multipage/media.html#blocked-on-parser
+    if (auto* media_element = as_if<HTML::HTMLMediaElement>(node_from_html_parser_ffi(element)))
+        media_element->did_pop_off_parser_stack_of_open_elements();
 }
 
 extern "C" void ladybird_html_parser_set_script_source_line(void* parser, size_t element, size_t source_line_number)
