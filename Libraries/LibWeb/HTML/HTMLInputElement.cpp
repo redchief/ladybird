@@ -14,6 +14,7 @@
  */
 
 #include <AK/NeverDestroyed.h>
+#include <LibCore/MimeData.h>
 #include <LibGC/Heap.h>
 #include <LibGfx/DecodedImageFrame.h>
 #include <LibJS/Runtime/Date.h>
@@ -75,7 +76,6 @@
 #include <LibWebCommon/HTML/SelectedFile.h>
 #include <LibWebCommon/Infra/CharacterTypes.h>
 #include <LibWebCommon/MimeSniff/MimeType.h>
-#include <LibWebCommon/MimeSniff/Resource.h>
 
 namespace {
 
@@ -666,13 +666,17 @@ void HTMLInputElement::did_select_files(Span<SelectedFile> selected_files, Multi
     for (auto& selected_file : selected_files) {
         auto contents = selected_file.take_contents();
 
-        auto mime_type = MimeSniff::Resource::sniff(contents);
-
         // FIXME: The FileAPI should use ByteString for file names.
         auto file_name = selected_file.name();
 
+        // INTEROP: Other engines derive the type from the file's extension rather than its contents, and leave it empty
+        //          for an extension they don't know.
+        auto mime_type = Core::guess_mime_type_based_on_filename(file_name.to_utf8());
+        if (mime_type == "application/octet-stream"sv || mime_type.starts_with("extra/"sv))
+            mime_type = ""sv;
+
         // FIXME: Fill in other fields (e.g. last_modified).
-        auto file = FileAPI::File::create(contents, file_name, Utf16String::from_ascii_without_validation(mime_type.essence().bytes()));
+        auto file = FileAPI::File::create(contents, file_name, Utf16String::from_ascii_without_validation(mime_type.bytes()));
         files->add_file(file);
     }
 

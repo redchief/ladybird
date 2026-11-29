@@ -1119,12 +1119,12 @@ static void set_ui_callbacks_for_tests(TestWebView& view, TestRunContext& contex
         }
 
         if (add_txt_files) {
-            selected_files.empend("file1"_utf16, MUST(ByteBuffer::copy("Contents for file1"sv.bytes())));
+            selected_files.empend("file1.txt"_utf16, MUST(ByteBuffer::copy("Contents for file1"sv.bytes())));
 
             if (allow_multiple_files == Web::HTML::AllowMultipleFiles::Yes) {
-                selected_files.empend("file2"_utf16, MUST(ByteBuffer::copy("Contents for file2"sv.bytes())));
+                selected_files.empend("file2.log"_utf16, MUST(ByteBuffer::copy("Contents for file2"sv.bytes())));
                 selected_files.empend("file3"_utf16, MUST(ByteBuffer::copy("Contents for file3"sv.bytes())));
-                selected_files.empend("file4"_utf16, MUST(ByteBuffer::copy("Contents for file4"sv.bytes())));
+                selected_files.empend("file4.png"_utf16, MUST(ByteBuffer::copy("Contents for file4"sv.bytes())));
             }
         }
 
